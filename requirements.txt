@@ -1,0 +1,58 @@
+# =============================================================================
+# ShipmentAutomation - Requirements
+# =============================================================================
+# Python Version: 3.12 atau 3.13 (64-bit)
+# Last Updated: 2024-12-24
+# =============================================================================
+
+# --- Core Dependencies ---
+python-dotenv==1.0.1      # Memuat environment variables dari .env
+pyyaml==6.0.2             # Parsing config.yaml
+cryptography==44.0.0      # Enkripsi kredensial (machine-bound)
+
+# --- Browser Automation ---
+playwright==1.50.0        # Automasi browser Chromium
+                          # PENTING: Setelah install, jalankan:
+                          # python -m playwright install chromium
+
+# --- Excel Processing ---
+openpyxl==3.1.5           # Baca/tulis file .xlsx modern
+xlrd==1.2.0               # Baca file .xls legacy (Excel 97-2003)
+                          # CATATAN: xlrd 2.0+ tidak support .xls, gunakan 1.2.0
+
+# --- GUI Framework ---
+PySide6==6.10.1           # Qt6 bindings untuk Python GUI
+                          # CATATAN: Versi 6.8+ memerlukan Python 3.9+
+
+# --- Build & Packaging ---
+pyinstaller==6.10.0       # Build EXE untuk Windows
+                          # CATATAN: Gunakan --noconsole untuk GUI apps
+
+# =============================================================================
+# Dependency Tree (auto-installed):
+# -----------------------------------------------------------------------------
+# playwright      -> pyee, greenlet, typing_extensions
+# PySide6         -> shiboken6, PySide6_Essentials, PySide6_Addons
+# openpyxl        -> et_xmlfile
+# pyinstaller     -> altgraph, pefile, pywin32-ctypes, packaging
+# =============================================================================
+
+# =============================================================================
+# Version Compatibility Notes:
+# -----------------------------------------------------------------------------
+# 1. playwright 1.50.0 + Chromium: Tested working, browser version chromium-1155
+#    - Jika update playwright, WAJIB jalankan ulang: playwright install chromium
+#    - Breaking changes mungkin terjadi pada versi major baru
+#
+# 2. PySide6 6.10.1: Memerlukan Python 3.9+
+#    - Jika downgrade PySide6, pastikan kompatibilitas dengan Python version
+#    - Versi 6.8+ menggunakan API baru untuk beberapa widget
+#
+# 3. xlrd 1.2.0: WAJIB gunakan versi ini untuk file .xls
+#    - xlrd 2.0+ TIDAK support format .xls, hanya .xlsx
+#    - Jangan upgrade ke xlrd >= 2.0
+#
+# 4. pyinstaller 6.10.0: Tested working dengan Python 3.13
+#    - Jika ada error build, coba update pyinstaller-hooks-contrib
+#
+# =============================================================================

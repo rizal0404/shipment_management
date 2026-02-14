@@ -1,0 +1,22 @@
+
+reports:
+  po_complete:
+    menu_text: "51.transaksi complete ic st"
+    filters:
+      dropdown:
+        material: "xpath=//*[@id='ctl0_Main_matdesc']"
+      date:
+        from: "xpath=//*[@id='ctl0_Main_tgl1']"
+        to:   "xpath=//*[@id='ctl0_Main_tgl2']"
+    buttons:
+      # pakai XPath spesifik sesuai permintaan
+      find: "xpath=//*[@id='ctl0_Main_chartbtn']"
+      export_excel: "xpath=//*[@id='ctl0_Main_excel']"
+      print: "text=Print Laporan"
+
+timeouts:
+  page_load_ms: 30000
+  action_ms: 15000
+
+downloads_dir: "downloads"
+screenshot_on_error: true
