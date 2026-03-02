@@ -24,35 +24,49 @@ DOTENV_PATH = BASE_PATH / ".env"
 load_dotenv(DOTENV_PATH, override=True)
 
 # Konfigurasi Playwright browser path
-# Saat di-bundle, Playwright mencari browser di dalam bundle yang tidak ada
-# Kita perlu mengarahkan ke lokasi yang benar:
+# Logika pemilihan browser:
 # 1. Prioritas 1: Browser yang di-bundle bersama EXE (playwright-browsers/)
 # 2. Prioritas 2: Lokasi sistem standar (%LOCALAPPDATA%\ms-playwright)
+# Versi browser dideteksi otomatis dari folder yang tersedia (tidak hardcode)
+def _find_chromium_exe(browsers_root: Path) -> Path | None:
+    """Cari chrome.exe atau headless_shell.exe di bawah browsers_root secara dinamis."""
+    for pattern in ["**/chrome-win/chrome.exe", "**/chrome-linux/chrome",
+                    "**/chrome-win/headless_shell.exe", "**/headless_shell.exe", "**/chrome.exe"]:
+        found = list(browsers_root.glob(pattern))
+        if found:
+            return found[0]
+    return None
+
+
 def setup_playwright_browsers():
-    """Setup Playwright to use bundled or system-installed browsers."""
+    """Setup Playwright untuk menggunakan browser bundle atau browser yang sudah terinstall."""
+    # Bersihkan env var yang mungkin residual / sudah tidak valid
+    existing = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")
+    if existing and not Path(existing).exists():
+        del os.environ["PLAYWRIGHT_BROWSERS_PATH"]
+        print(f"[INFO] Cleared invalid PLAYWRIGHT_BROWSERS_PATH: {existing}")
+
     if getattr(sys, "frozen", False):
-        # Cek apakah browser ada di dalam bundle
+        # Saat di-bundle: gunakan playwright-browsers yang ada di _internal/
         base = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
         bundled_browsers = base / "playwright-browsers"
-        
         if bundled_browsers.exists():
-            # Browser ada di dalam bundle - gunakan ini
             os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(bundled_browsers)
             print(f"[INFO] Using bundled browsers: {bundled_browsers}")
-        else:
-            # Fallback ke lokasi sistem standar di Windows
-            local_app_data = os.environ.get("LOCALAPPDATA", "")
-            if local_app_data:
-                browsers_path = Path(local_app_data) / "ms-playwright"
-                if browsers_path.exists():
-                    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
-                    print(f"[INFO] Using system browsers: {browsers_path}")
-                else:
-                    # Browser tidak ditemukan di manapun
-                    raise RuntimeError(
-                        "Chromium browser tidak ditemukan!\n"
-                        "Jalankan: python -m playwright install chromium"
-                    )
+            return
+
+    # Fallback: cari di lokasi sistem standar ms-playwright
+    local_app_data = os.environ.get("LOCALAPPDATA", "")
+    if local_app_data:
+        browsers_path = Path(local_app_data) / "ms-playwright"
+        if browsers_path.exists():
+            os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
+            print(f"[INFO] Using system browsers: {browsers_path}")
+            return
+
+    # Browser tidak ditemukan di manapun (tidak raise di sini, biarkan Playwright coba sendiri)
+    print("[WARNING] ms-playwright folder tidak ditemukan. Jalankan: playwright install chromium")
+
 
 setup_playwright_browsers()
 
@@ -226,12 +240,24 @@ def run(report_key, material, date_from, date_to, export, headful, slowmo, trace
     log(f"Download folder: {target_dir}")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            headless=not headful,            # ← ini bikin headless by default
-            slow_mo=slowmo,                  # 0 saat headless, >0 saat debug
-            args=["--start-maximized"],
-            ignore_default_args=["--enable-automation"],
-        )
+        launch_args = {
+            "headless": not headful,
+            "slow_mo": slowmo,
+            "args": ["--start-maximized"],
+            "ignore_default_args": ["--enable-automation"]
+        }
+
+        # Cari executable secara dinamis dari PLAYWRIGHT_BROWSERS_PATH
+        # agar tidak terikat path absolut atau versi tertentu
+        browsers_root_str = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "")
+        if browsers_root_str:
+            browsers_root = Path(browsers_root_str)
+            exe = _find_chromium_exe(browsers_root)
+            if exe:
+                launch_args["executable_path"] = str(exe)
+                log(f"[INFO] Using chromium: {exe}")
+
+        browser = p.chromium.launch(**launch_args)
 
         ctx_args = dict(accept_downloads=True, ignore_https_errors=True, viewport={"width":1600,"height":900})
         if video:

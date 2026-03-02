@@ -51,7 +51,7 @@ Compress-Archive -Path "dist\ShipmentAutomation\*" -DestinationPath "ShipmentAut
 
 Browser tidak ter-bundle dengan benar. Pastikan:
 1. `playwright install chromium` sudah dijalankan sebelum build
-2. Folder `%LOCALAPPDATA%\ms-playwright\chromium_headless_shell-1200` ada
+2. Folder `%LOCALAPPDATA%\ms-playwright\chromium-1155` ada
 
 ### EXE tidak mau jalan
 

@@ -235,6 +235,15 @@ class RunnerThread(QThread):
         super().__init__()
         self.payload = payload
         self.workdir = workdir
+        self._stopping = False
+
+    def stop(self):
+        """Minta thread berhenti dan terminate jika perlu."""
+        self._stopping = True
+        self.requestInterruption()
+        if not self.wait(3000):  # tunggu 3 detik agar thread selesai secara natural
+            self.terminate()    # paksa terminate jika tidak mau berhenti
+            self.wait()
 
     def run(self):
         try:
@@ -245,10 +254,16 @@ class RunnerThread(QThread):
             self.finished.emit(0)
         except SystemExit as se:
             code = int(getattr(se, "code", 1) or 0)
-            self.line.emit(f"[EXIT] sys.exit({code})")
+            if self._stopping:
+                self.line.emit("[INFO] Proses dibatalkan oleh pengguna.")
+            else:
+                self.line.emit(f"[EXIT] sys.exit({code})")
             self.finished.emit(code)
         except Exception as e:
-            self.line.emit(f"[ERROR] {e}")
+            if self._stopping:
+                self.line.emit("[INFO] Proses dibatalkan oleh pengguna.")
+            else:
+                self.line.emit(f"[ERROR] {e}")
             self.finished.emit(1)
 
 
@@ -324,12 +339,16 @@ class RunTab(QWidget):
 
         # Buttons
         btn_row = QHBoxLayout()
-        self.run_btn = QPushButton("Run")
-        self.run_btn.clicked.connect(self.start_run)
-        self.reload_btn = QPushButton("Reload config")
+        self.run_btn = QPushButton("▶  Run")
+        self.run_btn.clicked.connect(self._on_run_btn_clicked)
+        self.run_btn.setMinimumWidth(90)
+        self.reload_btn = QPushButton("⟳ Reload config")
         self.reload_btn.clicked.connect(self.reload_config)
+        self.clear_btn = QPushButton("🗑 Clear Log")
+        self.clear_btn.clicked.connect(self.clear_log)
         btn_row.addWidget(self.run_btn)
         btn_row.addWidget(self.reload_btn)
+        btn_row.addWidget(self.clear_btn)
         btn_row.addStretch()
         layout.addLayout(btn_row)
 
@@ -359,11 +378,23 @@ class RunTab(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Gagal reload", str(e))
 
-    def start_run(self):
+    def _on_run_btn_clicked(self):
+        """Toggle antara Run dan Batal."""
         if self.runner and self.runner.isRunning():
-            QMessageBox.information(self, "Sedang berjalan", "Tunggu proses selesai dulu.")
-            return
+            self.cancel_run()
+        else:
+            self.start_run()
 
+    def cancel_run(self):
+        """Batalkan proses yang sedang berjalan."""
+        if self.runner and self.runner.isRunning():
+            self.append_log("[INFO] Membatalkan proses...")
+            self.status_lbl.setText("Membatalkan...")
+            self.run_btn.setEnabled(False)
+            self.runner.stop()
+            # _run_finished akan dipanggil otomatis saat thread selesai
+
+    def start_run(self):
         report = self.report_cb.currentText().strip()
         if not report or report == "(no reports)":
             QMessageBox.warning(self, "Report kosong", "Pilih report yang tersedia.")
@@ -387,11 +418,14 @@ class RunTab(QWidget):
 
         self.append_log(f"[INFO] Menjalankan: main.py {' '.join(args)}")
         self.status_lbl.setText("Berjalan...")
-        self.run_btn.setEnabled(False)
+        # Ubah tombol menjadi Batal
+        self.run_btn.setText("■  Batal")
+        self.run_btn.setEnabled(True)
 
         download_folder = self.download_dir.text().strip()
         if not download_folder:
             QMessageBox.warning(self, "Folder kosong", "Pilih folder download terlebih dahulu.")
+            self.run_btn.setText("▶  Run")
             return
 
         self.append_log(f"[INFO] Download folder: {download_folder}")
@@ -415,9 +449,18 @@ class RunTab(QWidget):
         self.runner.start()
 
     def _run_finished(self, code: int):
-        self.status_lbl.setText(f"Selesai (exit {code}).")
+        # Kembalikan tombol ke Run
+        self.run_btn.setText("▶  Run")
         self.run_btn.setEnabled(True)
-        self.append_log(f"[EXIT] code={code}")
+        if self.runner and self.runner._stopping:
+            self.status_lbl.setText("Dibatalkan.")
+        else:
+            self.status_lbl.setText(f"Selesai (exit {code}).")
+            self.append_log(f"[EXIT] code={code}")
+
+    def clear_log(self):
+        """Bersihkan isi log."""
+        self.log_view.clear()
 
     def append_log(self, line: str):
         self.log_view.append(line)
